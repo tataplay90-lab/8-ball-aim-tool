@@ -1,0 +1,90 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>8 Ball Aim</title>
+  <style>
+    :root { --ink:#eaf3ff; --panel:#101a2d; --green:#19a66a; }
+    * { box-sizing:border-box; }
+    html,body { margin:0;height:100%;overflow:hidden;background:#08111f;color:var(--ink);font-family:system-ui,-apple-system,sans-serif; }
+    .app { height:100%;display:flex;flex-direction:column;padding:12px 12px 8px; }
+    header { display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 4px; }
+    h1 { font-size:20px;margin:0;letter-spacing:.4px; }
+    .reset { border:1px solid #31425f;background:#17243a;color:#dbe8ff;border-radius:12px;padding:9px 12px;font-weight:700; }
+    canvas { width:100%;flex:1;min-height:0;touch-action:none;border-radius:18px;box-shadow:0 12px 30px #0008; }
+    .controls { display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px; }
+    .control { border:1px solid #263852;background:var(--panel);border-radius:14px;min-height:54px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between; }
+    .control strong { font-size:14px; }
+    .control span { color:#91a4bf;font-size:12px;display:block;margin-top:2px; }
+    .toggle { width:48px;height:28px;border-radius:20px;border:0;background:#30405a;position:relative;padding:0; }
+    .toggle:before { content:"";position:absolute;width:22px;height:22px;border-radius:50%;left:3px;top:3px;background:#aebbd0;transition:.18s; }
+    .toggle.on { background:#168760; }
+    .toggle.on:before { left:23px;background:white; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header><h1>8 Ball Aim</h1><button class="reset" id="reset">Reset</button></header>
+  <canvas id="table"></canvas>
+  <div class="controls">
+    <div class="control"><div><strong>Bank shot</strong><span id="bankText">Off</span></div><button class="toggle" id="bank"></button></div>
+    <div class="control"><div><strong>Aim assist</strong><span>Ghost ball & line</span></div><button class="toggle on" id="assist"></button></div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('table'),ctx=canvas.getContext('2d');
+const bankBtn=document.getElementById('bank'),assistBtn=document.getElementById('assist');
+let bank=false,assist=true,drag=null,dpr=1;
+let cue={x:.22,y:.50},target={x:.66,y:.39},pocket={x:1,y:.0};
+const pockets=[{x:0,y:0},{x:.5,y:0},{x:1,y:0},{x:0,y:1},{x:.5,y:1},{x:1,y:1}];
+function resize(){dpr=Math.max(1,Math.min(2,devicePixelRatio||1));const r=canvas.getBoundingClientRect();canvas.width=r.width*dpr;canvas.height=r.height*dpr;draw();}
+function toScreen(p){const r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();return {x:p.x*r.width,y:p.y*r.height};}
+function geom(){const r=canvas.getBoundingClientRect();const pad=Math.min(r.width,r.height)*.045,l=r.width-2*pad,t=r.height*.04,b=r.height-t,w=r.width-2*pad,h=b-t;return {pad,l,t,w,h,b,r};}
+function tablePoint(e){const g=geom(),r=canvas.getBoundingClientRect();const cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.touches?e.touches[0].clientY:e.clientY;let x=(cx-r.left-g.l)/g.w,y=(cy-r.top-g.t)/g.h;return{x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))};}
+function line(a,b,color,width,dash=[]){ctx.save();ctx.setLineDash(dash);ctx.strokeStyle=color;ctx.lineWidth=width*dpr;ctx.beginPath();ctx.moveTo(a.x*dpr,a.y*dpr);ctx.lineTo(b.x*dpr,b.y*dpr);ctx.stroke();ctx.restore();}
+function circle(p,rad,color,border){ctx.beginPath();ctx.arc(p.x*dpr,p.y*dpr,rad*dpr,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();if(border){ctx.strokeStyle=border;ctx.lineWidth=2*dpr;ctx.stroke();}}
+function point(p){const g=geom();return{x:g.l+p.x*g.w,y:g.t+p.y*g.h};}
+function draw(){
+ if(!canvas.width)return;
+ const r=canvas.getBoundingClientRect(),g=geom();
+ ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#15243a';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle='#7a552f';ctx.fillRect(g.l-g.pad*.55,g.t-g.pad*.55,g.w+g.pad*1.1,g.h+g.pad*1.1);
+ ctx.fillStyle='#e4d2a8';ctx.fillRect(g.l-g.pad*.30,g.t-g.pad*.30,g.w+g.pad*.6,g.h+g.pad*.6);
+ ctx.fillStyle='#17865a';ctx.fillRect(g.l*dpr,g.t*dpr,g.w*dpr,g.h*dpr);
+ ctx.strokeStyle='#29a96f';ctx.lineWidth=2*dpr;ctx.strokeRect(g.l*dpr,g.t*dpr,g.w*dpr,g.h*dpr);
+ const pr=g.pad*.32;
+ pockets.forEach(p=>circle({x:g.l+p.x*g.w,y:g.t+p.y*g.h},pr,'#07101c'));
+ const c=point(cue),t=point(target);
+ if(assist){
+  const dx=t.x-c.x,dy=t.y-c.y,len=Math.hypot(dx,dy)||1;
+  const ux=dx/len,uy=dy/len;
+  const cueEnd={x:c.x-ux*g.w*.38,y:c.y-uy*g.h*.38};
+  line(c, {x:c.x+dx*2,y:c.y+dy*2}, '#fff06a',2,[7,7]);
+  if(bank){
+   let px=t.x,py=t.y;
+   const vx=pocket.x===.5?0:(pocket.x===1?1:-1),vy=pocket.y===.5?0:(pocket.y===1?1:-1);
+   if(vy){py=pocket.y===1?g.b:g.t;const extra=(py-t.y)/(t.y-c.y||.001);px=t.x+(t.x-c.x)*extra;}
+   line(t,{x:px,y:py},'#63c5ff',3,[6,5]);
+  }else{
+   const pocketScreen=pocket.x===1?{x:g.l+g.w,y:g.t+pocket.y*g.h}:{x:g.l+pocket.x*g.w,y:g.t+pocket.y*g.h};
+   line(t,pocketScreen,'#63c5ff',3,[6,5]);
+  }
+  circle({x:t.x-ux*pr*1.15,y:t.y-uy*pr*1.15},pr*.95,'#fff8', '#ffffff');
+ }
+ circle(c,pr*1.06,'#f7faf5','#b5c1b8');
+ circle(t,pr*1.06,'#f5b51b','#fff2a8');
+}
+function nearest(p){if(Math.hypot(p.x-cue.x,p.y-cue.y)<.09)return cue;if(Math.hypot(p.x-target.x,p.y-target.y)<.09)return target;let hit=null,best=.07;pockets.forEach(v=>{let d=Math.hypot(p.x-v.x,p.y-v.y);if(d<best){best=d;hit=v;}});if(hit){pocket=hit;return pocket;}return null;}
+function down(e){e.preventDefault();const p=tablePoint(e);drag=nearest(p);if(drag&&drag!==pocket){drag.x=p.x;drag.y=p.y;}draw();}
+function move(e){if(!drag||e.type==='mousedown'||drag===pocket)return;e.preventDefault();const p=tablePoint(e);drag.x=p.x;drag.y=p.y;draw();}
+function up(){drag=null;}
+canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
+bankBtn.onclick=()=>{bank=!bank;bankBtn.classList.toggle('on',bank);document.getElementById('bankText').textContent=bank?'On':'Off';draw();};
+assistBtn.onclick=()=>{assist=!assist;assistBtn.classList.toggle('on',assist);draw();};
+document.getElementById('reset').onclick=()=>{cue={x:.22,y:.50};target={x:.66,y:.39};pocket={x:1,y:.0};draw();};
+window.addEventListener('resize',resize);resize();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+/signing-debug.keystore
+/classes/
+/gen/
+/build/*
+!/build/8-ball-aim-v1.1.apk
